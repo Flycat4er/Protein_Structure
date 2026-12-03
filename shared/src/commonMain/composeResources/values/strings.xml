@@ -28,4 +28,14 @@
     <string name="error_loading_title">Ошибка загрузки данных</string>
     <string name="error_loading_desc">Не удалось загрузить данные из сети. Проверьте подключение к интернету.</string>
     <string name="action_retry">Повторить</string>
+    <string name="action_add_favorite">Добавить в избранное</string>
+    <string name="action_remove_favorite">Убрать из избранного</string>
+    <string name="filter_all">Все</string>
+    <string name="filter_favorites">Избранное (%1$s)</string>
+    <string name="empty_favorites_title">Нет избранных структур</string>
+    <string name="empty_favorites_desc">Нажмите на сердечко на карточке белка, чтобы сохранить его для быстрого и офлайн-доступа</string>
+    <string name="offline_banner">Офлайн-режим: показаны кэшированные данные</string>
+    <string name="action_refresh">Обновить</string>
+    <string name="detail_placeholder_title">Выберите структуру</string>
+    <string name="detail_placeholder_desc">Нажмите на любую карточку белка слева, чтобы открыть подробную информацию и связанные полимерные сущности</string>
 </resources>
