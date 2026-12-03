@@ -204,6 +204,7 @@ fun ProteinListScreen(
             else -> {
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(columns.coerceAtLeast(1)),
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
