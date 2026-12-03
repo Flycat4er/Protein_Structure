@@ -1,7 +1,7 @@
 # Структуры белков — приложение на Compose Multiplatform
 
 Кроссплатформенное приложение для исследования пространственных структур белков и макромолекул на базе публичного API Protein Data Bank (RCSB PDB).  
-**Веха В2:** интеграция с сетью (Ktor 3, kotlinx.serialization, пагинация, параллельная загрузка и кэширование).
+**Веха В3 (ЛР5 — Платформа):** персистентное key-value хранилище (`expect`/`actual`), офлайн-режим с избранным, адаптивная вёрстка по ширине экрана, синхронизация адресной строки в Web и единые ресурсы на трёх таргетах.
 
 ---
 
@@ -22,59 +22,51 @@
 
 - **Список белков (Каталог):**
   - Бесконечный скролл (пагинация) с динамической подгрузкой следующих страниц при прокрутке.
-  - Поиск в реальном времени по PDB ID, названию белка или организму.
-  - На карточке отображаются: PDB ID, человекочитаемое название, организм, классификация, масса, количество мономеров, цветной бейдж метода и бейдж разрешения со шкалой качества.
-  - Состояния: начальная загрузка (`CircularProgressIndicator`), пустая поисковая выдача, индикатор подгрузки следующей страницы внизу списка, экран сетевой ошибки с кнопкой «Повторить».
+  - Поиск в реальном времени по PDB ID, названию белка или организму (последний запрос переживает перезапуск).
+  - Быстрый фильтр **«Все» / «Избранное (N)»**, работающий как онлайн, так и без сети.
+  - На карточке отображаются: PDB ID, человекочитаемое название, организм, масса, количество мономеров, цветной бейдж метода, бейдж разрешения со шкалой качества и кнопка добавления в избранное.
+  - Состояния: начальная загрузка (`CircularProgressIndicator`), офлайн-баннер при показе кэшированных данных с кнопкой «Обновить», пустая поисковая/избранная выдача, индикатор дозагрузки следующей страницы внизу сетки, экран сетевой ошибки с кнопкой «Повторить» (при пустом кэше).
 - **Детали структуры (Карточка белка):**
-  - Подробные параметры: PDB ID, полное наименование, классификация, организм, метод, разрешение (Å), молекулярная масса (кДа), количество аминокислотных остатков, дата депонирования.
+  - Подробные параметры: PDB ID, кнопка избранного, полное наименование, классификация, организм, метод, разрешение (Å), молекулярная масса (кДа), количество аминокислотных остатков, дата депонирования.
   - Блок авторов исследования и название первичной публикации.
   - Блок «Связанные структуры» (полимерные сущности, полученные запросом `return_type: "polymer_entity"`): родственные субъединицы и комплексы, каждый из которых открывается как самостоятельный экран в бэкстеке навигации.
-  - Обработка сетевых ошибок с возможностью повтора запроса.
 
 ---
 
-## Архитектура и технические решения (Веха В2)
+## Архитектура и технические решения (Вехи В1–В3)
 
-1. **Мультиплатформенный HTTP-клиент (Ktor Client 3):**
-   - Механизм `expect`/`actual` для сборки под каждую целевую платформу:
-     - **JVM (Desktop):** `OkHttp` (`io.ktor:ktor-client-okhttp`)
-     - **Android:** `OkHttp` (`io.ktor:ktor-client-okhttp`) + сетевое разрешение `android.permission.INTERNET`
-     - **Web (WasmJS / JS):** `Js` (`io.ktor:ktor-client-js`)
-     - **iOS:** `Darwin` (`io.ktor:ktor-client-darwin`)
-   - Единая фабрика клиента `HttpClientFactory` с установленным плагином `ContentNegotiation`.
+### Веха В3: Платформа, персистентность и адаптив
 
-2. **Сериализация и изоляция моделей (`kotlinx.serialization`):**
-   - Модели сетевого ответа (DTO: `RcsbSearchResponseDto`, `RcsbEntryDto`, `RcsbPolymerEntityResponseDto`) строго изолированы от доменной модели `Protein` и UI-моделей экрана.
-   - Парсер сконфигурирован с `ignoreUnknownKeys = true` и `isLenient = true`, защищая приложение от поломок при изменении и расширении схемы внешнего API RCSB.
+1. **Собственное key-value хранилище (`expect`/`actual` под все объявленные таргеты):**
+   - Интерфейс `KeyValueStore` (`getString`, `putString`, `remove`) и фабрика `expect fun createKeyValueStore()` в `commonMain` без использования SQLDelight и сторонних БД:
+     - **Android (`androidMain`):** `SharedPreferences` (контекст передаётся через `AndroidStorageHolder.init(this)` в `MainActivity.onCreate` с безопасным фоллбэком для Compose Preview).
+     - **Desktop JVM (`jvmMain`):** потокобезопасное файловое UTF-8 хранилище в `~/.proteinstructure/storage/` (без ограничения `Preferences` в 8 КБ).
+     - **WebAssembly (`wasmJsMain`):** `window.localStorage` через `@OptIn(ExperimentalWasmJsInterop::class)` JS-интероп.
+     - **JS (`jsMain`):** `window.localStorage` через JS-интероп.
+     - **iOS (`iosMain`):** `NSUserDefaults.standardUserDefaults`.
 
-3. **Корутины и безопасность отмены (`CancellationException`):**
-   - Все сетевые операции оформлены как `suspend`-функции в интерфейсе `ProteinRepository`.
-   - Исключение `CancellationException` нигде не проглатывается широкими блоками `catch (e: Exception)` и явно пробрасывается дальше (`throw e`). Быстрый ввод в строке поиска отменяет предыдущий Job без отображения ложной ошибки.
+2. **Персистентность настроек, избранного и офлайн-режим:**
+   - **Переживают перезапуск:** выбранная тема (светлая/тёмная), язык интерфейса (`RU`/`EN`), список избранных структур (`favoriteIds`), режим фильтра «Только избранное» и последний поисковый запрос (`AppSettingsStore`). Отдельного окна настроек нет — переключатели в шапке сохраняют выбор сразу.
+   - **Офлайн-кэш структур:** загруженные структуры и порядок стартовой ленты сериализуются в JSON через `kotlinx.serialization` (`CachedProteinDto`, отдельно от домена) в `KeyValueStore`.
+   - При потере сети приложение отдаёт сохранённые данные из кэша (сопровождая их компактным баннером офлайн-режима), а карточки и их детали открываются без интернета. При пустом кэше и отсутствии сети отображается экран ошибки с кнопкой «Повторить».
+   - **Устойчивость к битому кэшу:** любое чтение/декодирование из `KeyValueStore` обёрнуто в `try/catch` — повреждённые записи считаются отсутствующими и не роняют приложение при старте.
 
-4. **Вынос тяжёлых операций с главного потока:**
-   - Сетевые запросы, разбор JSON-ответов, маппинг и склейка страниц (`items + newItems`) выполняются на диспетчере `Dispatchers.Default` внутри `withContext`. Главный UI-поток не блокируется.
+3. **Адаптивная вёрстка по ширине экрана (`BoxWithConstraints`):**
+   - Логика перестроения завязана строго на реальную доступную ширину окна/контейнера (`maxWidth`), а не на тип ОС или платформу — десктопное окно динамически перестраивается при сужении, а планшет — при повороте:
+     - **Compact (`< 600.dp`):** однопанельная навигация (`AppNavDisplay`), каталог в 1 колонку, вертикальная карточка деталей.
+     - **Medium (`600.dp .. < 840.dp`):** 2-колоночная сетка карточек в каталоге (`LazyVerticalGrid`), двухколоночное расположение секций параметров и связанных структур на экране деталей.
+     - **Expanded (`>= 840.dp`):** двухпанельный режим **Master-Detail** (слева каталог `40%` ширины с подсветкой активной карточки, справа вертикальный разделитель и детали выбранной структуры `60%`, либо подсказка-заглушка). При сужении окна ниже `840.dp` активная структура сохраняется и бесшовно переходит в однопанельный режим.
 
-5. **Бесконечный список и пагинация:**
-   - Постраничная загрузка (`page`, `pageSize`).
-   - На первом экране выдаются канонические структуры предметной области; при прокрутке запрашиваются следующие страницы из базы RCSB.
-   - При текстовом поиске пагинация запрашивает соответствующие страницы поисковой выдачи.
+4. **Ресурсы и платформенная интеграция на трёх таргетах:**
+   - Векторные иконки (`ic_favorite`, `ic_favorite_border`, `ic_offline`, `ic_theme`, `ic_arrow_back`, `ic_protein`) и локализованные строки (`values/strings.xml`, `values-en/strings.xml`) упакованы через `composeResources`.
+   - На Desktop и Android ресурсы загружаются синхронно из JAR/APK, а в WasmJS подгружаются и применяются асинхронно вместе с динамическим JS-интеропом `navigator.languages` и восстановлением сохранённой локали после перезагрузки страницы (`F5`).
+   - В Web (`wasmJsMain`/`jsMain`) реализована синхронизация адресной строки браузера (`#/`, `#/protein/{id}`) и реакции на `hashchange` (без добавления `intent-filter` в `AndroidManifest.xml`).
 
-6. **Стабильность UI (`restartable skippable`):**
-   - Классы состояний экранов (`ProteinListState`, `ProteinDetailState`) и UI-модели (`ProteinCardUi`, `ProteinDetailUi`) аннотированы `@Immutable`, гарантируя пропуск избыточных рекомпозиций Compose при частых обновлениях потока данных.
+### Сетевой и UI-слои (Вехи В1–В2)
 
-7. **Человекочитаемые наименования (Smart Name Cleaning):**
-   - Алгоритм `cleanHumanName` очищает сырые формулы нуклеотидных цепочек (`5'-D(...)`), отсекает технические префиксы статей (*"The crystal structure of..."*, *"Cryo-EM structure of..."*) и суффиксы разрешения, приводя заголовки к аккуратному Title Case с сохранением биологических акронимов (*DNA*, *RNA*, *GFP*, *NMR*, *SARS*, *COVID*).
-   - Синтетические конструкции корректно идентифицируются как `Synthetic construct`, без ложного отнесения к `Homo sapiens`.
-
-8. **Конфигурация без захардкоженных адресов:**
-   - Базовые URL API вынесены в `gradle.properties` (`rcsb.search.url`, `rcsb.data.url`).
-   - На этапе сборки Gradle-задача `generateBuildConfig` формирует типобезопасный объект `BuildConfig` в `build/generated/buildconfig`.
-
-9. **Кэширование в памяти:**
-   - Потокобезопасный in-memory кэш на базе `Mutex` и `MutableMap<String, Protein>`. Данные на диск не сохраняются (в соответствии с ограничениями вехи).
-
-10. **Интернационализация и темы:**
-    - Строковые ресурсы в `composeResources` с паритетом ключей (RU / EN), переключение языка и темы (светлая/тёмная на токенах Material 3) на лету.
+- **HTTP-клиент (Ktor 3):** `expect`/`actual` движки (`OkHttp` для Android/Desktop, `Js` для Web, `Darwin` для iOS), конфигурация URL через `gradle.properties` + автогенерация `BuildConfig`.
+- **Асинхронность и `CancellationException`:** корутины на `Dispatchers.Default` (запросы, парсинг, склейка страниц пагинации), `StateFlow` наружу, явный проброс `CancellationException`.
+- **Стабильность UI (`restartable skippable`):** `@Immutable` состояния и UI-модели, MVI с передачей в экраны только состояния и колбэка намерений.
 
 ---
 
@@ -82,7 +74,7 @@
 
 Требуется JDK 17 или выше (протестировано на JDK 17 и OpenJDK 21).
 
-### 1. Запуск десктопного приложения (основной таргет)
+### 1. Запуск десктопного приложения (Desktop JVM)
 ```bash
 ./gradlew :desktopApp:run
 ```
@@ -133,14 +125,14 @@
 python tools/check-strings.py
 ```
 
-Запуск unit-тестов (проверка DTO, `ignoreUnknownKeys`, маппинга, очистки названий и репозитория):
+Запуск unit-тестов (проверка `KeyValueStore`, восстановления при битом кэше, офлайн-выдачи, маршрутизации хэшей, DTO и маппинга):
 ```bash
 ./gradlew :shared:jvmTest
 ```
 
-Компиляция таргетов для проверки сборки:
+Компиляция всех таргетов:
 ```bash
-./gradlew :shared:compileKotlinJvm :shared:compileAndroidMain :webApp:compileKotlinWasmJs
+./gradlew :desktopApp:compileKotlin :androidApp:assembleDebug :webApp:compileKotlinWasmJs :webApp:compileKotlinJs
 ```
 
 ---
@@ -149,39 +141,21 @@ python tools/check-strings.py
 
 | Модуль / Каталог | Назначение |
 |---|---|
-| `shared/src/commonMain/kotlin/.../domain` | Сущности `Protein`, `ProteinMethod` и контракт репозитория `ProteinRepository` |
-| `shared/src/commonMain/kotlin/.../data` | Реализация `ProteinRepositoryImpl` (сеть RCSB, пагинация, in-memory кэш) |
+| `shared/src/commonMain/kotlin/.../domain` | Сущности `Protein`, `ProteinMethod`, `ProteinsPage` и контракт `ProteinRepository` |
+| `shared/src/commonMain/kotlin/.../data` | Реализация `ProteinRepositoryImpl` (сеть RCSB, пагинация, in-memory и key-value кэш) |
+| `shared/src/commonMain/kotlin/.../data/storage` | Контракт `KeyValueStore`, `expect fun createKeyValueStore()`, `AppSettingsStore` |
+| `shared/src/*/kotlin/.../data/storage` | Платформенные реализации `actual fun createKeyValueStore()` для Android, JVM, WasmJS, JS, iOS |
 | `shared/src/commonMain/kotlin/.../data/network` | Фабрика `HttpClientFactory` и `expect fun createHttpClientEngine()` |
 | `shared/src/*/kotlin/.../data/network` | Платформенные движки Ktor (`actual fun createHttpClientEngine()`: OkHttp / Js / Darwin) |
-| `shared/src/commonMain/kotlin/.../data/dto` | DTO-модели (`RcsbSearchDto`, `RcsbEntryDto`, `RcsbPolymerEntityDto`) и мапперы `Mappers.kt` |
-| `shared/src/commonMain/kotlin/.../list` | Состояние `ProteinListState`, намерения `ProteinListIntent` и `ProteinListViewModel` |
-| `shared/src/commonMain/kotlin/.../detail` | Состояние `ProteinDetailState`, намерения `ProteinDetailIntent` и `ProteinDetailViewModel` |
-| `shared/src/commonMain/kotlin/.../ui/screens` | Composable-экраны каталога и деталей с состояниями загрузки/ошибки |
-| `shared/src/commonMain/kotlin/.../ui/navigation` | Навигация Navigation 3: маршруты `Screen`, бэкстек `Navigator`, хост `AppNavDisplay` |
-| `shared/src/commonMain/kotlin/.../ui/model` | UI-модели `ProteinCardUi`, `ProteinDetailUi` (аннотированы `@Immutable`) |
-| `shared/src/commonMain/kotlin/.../ui/components` | UI-компоненты: `AppScaffold`, карточки, `MethodBadge`, `ResolutionBadge`, секции |
-| `shared/src/commonMain/kotlin/.../ui` | Тема `AppTheme` (Material 3 токены) и семантические цвета `SemanticColors` |
-| `shared/src/commonMain/composeResources` | Ресурсы строк (`values/strings.xml`, `values-en/strings.xml`) и векторная графика |
-| `androidApp/` | Точка входа Android (Activity, Manifest с разрешением `INTERNET`) |
-| `desktopApp/` | Точка входа Desktop JVM (`Main.kt`) |
+| `shared/src/commonMain/kotlin/.../data/dto` | Сетевые DTO и DTO кэша (`CachedProteinDto`), мапперы `Mappers.kt` |
+| `shared/src/commonMain/kotlin/.../list`, `.../detail` | Состояния `ProteinListState`, `ProteinDetailState`, интенты и ViewModel (MVI) |
+| `shared/src/commonMain/kotlin/.../ui/screens` | Адаптивные Composable-экраны каталога и деталей с избранным и офлайн-баннером |
+| `shared/src/commonMain/kotlin/.../ui/navigation` | `Navigator`, `AppNavDisplay` (однопанельный / двухпанельный адаптив по ширине) |
+| `shared/src/*/kotlin/.../PlatformNavigation.*.kt` | `expect`/`actual` синхронизация URL-хэша браузера на Web (`wasmJs` / `js`) |
+| `shared/src/commonMain/kotlin/.../ui/model` | `@Immutable` UI-модели `ProteinCardUi`, `ProteinDetailUi` |
+| `shared/src/commonMain/kotlin/.../ui/components` | `AppScaffold`, `CardSurface`, `MethodBadge`, `ResolutionBadge`, `FactItem`, `SectionHeader` |
+| `shared/src/commonMain/composeResources` | Строки локалей (`values/strings.xml`, `values-en/strings.xml`) и векторная графика |
+| `androidApp/` | Точка входа Android (`MainActivity` с инициализацией `AndroidStorageHolder`, без `intent-filter`) |
+| `desktopApp/` | Точка входа Desktop JVM (`main.kt`) |
 | `webApp/` | Точка входа WebAssembly WasmJS и JS (`main.kt`, `index.html`) |
-| `tools/check-strings.py` | Скрипт верификации паритета локалей |
-
----
-
-## Статус вехи В2 и дальнейшие шаги
-
-- **Асинхронность на корутинах** (`suspend`-функции, `StateFlow`, без колбэков).
--  **`CancellationException` не проглочена** (отмена запроса не перехватывается как ошибка сети).
--  **Клиент собран под каждый таргет** (`expect`/`actual` Ktor-клиенты для JVM, Android, WasmJS, JS, iOS).
--  **Разбор ответа — `kotlinx.serialization`** (изолированные DTO, `ignoreUnknownKeys = true`).
--  **Тяжёлые вычисления вне UI-потока** (парсинг, маппинг и склейка страниц на `Dispatchers.Default`).
--  **Экраны `restartable skippable`** (`@Immutable` модели и состояния).
--  **Бесконечный скролл (пагинация)** каталога с индикатором дозагрузки.
--  **Кэш только в памяти** (без сохранения на диск, персистентность — задача В3).
-- **Отсутствие хардкода адресов** (конфигурация через `gradle.properties` и автогенерация `BuildConfig`).
-
-### Задачи следующей вехи (В3):
-- Персистентность и офлайн-режим (локальная база данных Room / SQLDelight, синхронизация).
-- Адаптивная верстка под ширину экрана (планшеты и десктопные окна с раздельными панелями Master-Detail).
-- Интеграция глубоких ссылок (Deep Links) и адресной строки браузера.
+| `tools/check-strings.py` | Скрипт проверки паритета ключей локализации |
