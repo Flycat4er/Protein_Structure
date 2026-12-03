@@ -5,12 +5,14 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.MutableCreationExtras
 import kotlin.reflect.KClass
+import org.example.proteinstructure.data.storage.AppSettingsStore
 import org.example.proteinstructure.domain.ProteinRepository
 import org.example.proteinstructure.ui.navigation.Navigator
 
 class ProteinDetailViewModelFactory(
     private val navigator: Navigator,
     private val repository: ProteinRepository,
+    private val settingsStore: AppSettingsStore,
 ) : ViewModelProvider.Factory {
 
     companion object {
@@ -27,6 +29,7 @@ class ProteinDetailViewModelFactory(
             proteinId = id,
             navigator = navigator,
             repository = repository,
+            settingsStore = settingsStore,
         ) as T
     }
 }

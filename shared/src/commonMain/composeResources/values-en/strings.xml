@@ -28,4 +28,14 @@
     <string name="error_loading_title">Data Loading Error</string>
     <string name="error_loading_desc">Failed to fetch data from the network. Please check your internet connection.</string>
     <string name="action_retry">Retry</string>
+    <string name="action_add_favorite">Add to favorites</string>
+    <string name="action_remove_favorite">Remove from favorites</string>
+    <string name="filter_all">All</string>
+    <string name="filter_favorites">Favorites (%1$s)</string>
+    <string name="empty_favorites_title">No favorite structures</string>
+    <string name="empty_favorites_desc">Tap the heart icon on a protein card to save it for quick offline access</string>
+    <string name="offline_banner">Offline mode: showing cached data</string>
+    <string name="action_refresh">Refresh</string>
+    <string name="detail_placeholder_title">Select a structure</string>
+    <string name="detail_placeholder_desc">Select any protein card on the left to inspect its structural details and polymer entities</string>
 </resources>
