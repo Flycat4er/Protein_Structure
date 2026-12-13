@@ -32,6 +32,12 @@
     <string name="action_remove_favorite">Убрать из избранного</string>
     <string name="filter_all">Все</string>
     <string name="filter_favorites">Избранное (%1$s)</string>
+    <string name="action_export_favorites">Экспорт избранного</string>
+    <string name="export_saved_to">Файл сохранён: %1$s</string>
+    <string name="export_downloaded">Файл передан браузеру — проверьте «Загрузки»</string>
+    <string name="export_not_supported">Экспорт файла недоступен на этой платформе</string>
+    <string name="export_no_data">Нечего экспортировать: данные избранного недоступны</string>
+    <string name="export_failed">Не удалось сохранить файл: %1$s</string>
     <string name="empty_favorites_title">Нет избранных структур</string>
     <string name="empty_favorites_desc">Нажмите на сердечко на карточке белка, чтобы сохранить его для быстрого и офлайн-доступа</string>
     <string name="offline_banner">Офлайн-режим: показаны кэшированные данные</string>

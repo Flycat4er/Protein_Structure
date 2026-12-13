@@ -32,6 +32,12 @@
     <string name="action_remove_favorite">Remove from favorites</string>
     <string name="filter_all">All</string>
     <string name="filter_favorites">Favorites (%1$s)</string>
+    <string name="action_export_favorites">Export favorites</string>
+    <string name="export_saved_to">File saved: %1$s</string>
+    <string name="export_downloaded">File handed to the browser — check Downloads</string>
+    <string name="export_not_supported">File export is not available on this platform</string>
+    <string name="export_no_data">Nothing to export: favorite data is unavailable</string>
+    <string name="export_failed">Could not save the file: %1$s</string>
     <string name="empty_favorites_title">No favorite structures</string>
     <string name="empty_favorites_desc">Tap the heart icon on a protein card to save it for quick offline access</string>
     <string name="offline_banner">Offline mode: showing cached data</string>
