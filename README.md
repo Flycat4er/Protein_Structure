@@ -1,7 +1,7 @@
 # Структуры белков — приложение на Compose Multiplatform
 
 Кроссплатформенное приложение для исследования пространственных структур белков и макромолекул на базе публичного API Protein Data Bank (RCSB PDB).  
-**Веха В3 (ЛР5 — Платформа):** персистентное key-value хранилище (`expect`/`actual`), офлайн-режим с избранным, адаптивная вёрстка по ширине экрана, синхронизация адресной строки в Web и единые ресурсы на трёх таргетах.
+**Веха В3 (ЛР5 — Платформа):** персистентное key-value хранилище (`expect`/`actual`), офлайн-режим с избранным, адаптивная вёрстка по ширине экрана, синхронизация адресной строки в Web, экспорт избранного в CSV и единые ресурсы на трёх таргетах.
 
 ---
 
@@ -58,9 +58,18 @@
      - **Expanded (`>= 840.dp`):** двухпанельный режим **Master-Detail** (слева каталог `40%` ширины с подсветкой активной карточки, справа вертикальный разделитель и детали выбранной структуры `60%`, либо подсказка-заглушка). При сужении окна ниже `840.dp` активная структура сохраняется и бесшовно переходит в однопанельный режим.
 
 4. **Ресурсы и платформенная интеграция на трёх таргетах:**
-   - Векторные иконки (`ic_favorite`, `ic_favorite_border`, `ic_offline`, `ic_theme`, `ic_arrow_back`, `ic_protein`) и локализованные строки (`values/strings.xml`, `values-en/strings.xml`) упакованы через `composeResources`.
+   - Векторные иконки (`ic_favorite`, `ic_favorite_border`, `ic_offline`, `ic_theme`, `ic_export`, `ic_arrow_back`, `ic_protein`) и локализованные строки (`values/strings.xml`, `values-en/strings.xml`) упакованы через `composeResources`.
    - На Desktop и Android ресурсы загружаются синхронно из JAR/APK, а в WasmJS подгружаются и применяются асинхронно вместе с динамическим JS-интеропом `navigator.languages` и восстановлением сохранённой локали после перезагрузки страницы (`F5`).
    - В Web (`wasmJsMain`/`jsMain`) реализована синхронизация адресной строки браузера (`#/`, `#/protein/{id}`) и реакции на `hashchange` (без добавления `intent-filter` в `AndroidManifest.xml`).
+
+5. **Экспорт избранного в CSV (платформенная фича В3):**
+   - В шапке приложения есть кнопка **«Экспорт избранного»**; она активна, когда в избранном есть структуры, и показывает индикатор во время записи файла. Экспортируется весь список избранного, независимо от текущего фильтра и поискового запроса.
+   - CSV содержит `pdb_id`, название, организм, классификацию, метод, разрешение (Å), молекулярную массу (кДа), число остатков и дату релиза. Запятые, кавычки и переводы строк в названиях экранируются по правилам CSV.
+   - **Desktop JVM:** файл `protein_favorites.csv` записывается в `~/Downloads` (если папки нет — в домашний каталог), а в снекбаре показывается абсолютный путь к файлу.
+   - **Android:** файл пишется в доступную приложению папку `Android/data/<package>/files/Download`; путь так же показывается на экране.
+   - **Web (WasmJS/JS):** файл собирается в памяти (`Blob`) и отдаётся браузеру на скачивание; приложение не знает, куда браузер его сохранил, поэтому просит проверить «Загрузки».
+   - **iOS:** файл записывается в `Documents`.
+   - Любой исход экспорта (успех, пустое избранное, неподдерживаемая платформа, ошибка записи) показывается сообщением на экране — экспорт не «молчит».
 
 ### Сетевой и UI-слои (Вехи В1–В2)
 
@@ -145,6 +154,8 @@ python tools/check-strings.py
 | `shared/src/commonMain/kotlin/.../data` | Реализация `ProteinRepositoryImpl` (сеть RCSB, пагинация, in-memory и key-value кэш) |
 | `shared/src/commonMain/kotlin/.../data/storage` | Контракт `KeyValueStore`, `expect fun createKeyValueStore()`, `AppSettingsStore` |
 | `shared/src/*/kotlin/.../data/storage` | Платформенные реализации `actual fun createKeyValueStore()` для Android, JVM, WasmJS, JS, iOS |
+| `shared/src/commonMain/kotlin/.../data/export` | `ExportResult`, сборка CSV избранного `buildFavoritesCsv`, `expect fun exportTextFile()` |
+| `shared/src/*/kotlin/.../data/export` | Платформенные реализации экспорта: файл на диск (JVM, Android, iOS) и скачивание через Blob (WasmJS, JS) |
 | `shared/src/commonMain/kotlin/.../data/network` | Фабрика `HttpClientFactory` и `expect fun createHttpClientEngine()` |
 | `shared/src/*/kotlin/.../data/network` | Платформенные движки Ktor (`actual fun createHttpClientEngine()`: OkHttp / Js / Darwin) |
 | `shared/src/commonMain/kotlin/.../data/dto` | Сетевые DTO и DTO кэша (`CachedProteinDto`), мапперы `Mappers.kt` |
