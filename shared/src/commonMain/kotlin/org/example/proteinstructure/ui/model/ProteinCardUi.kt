@@ -14,9 +14,10 @@ data class ProteinCardUi(
     val resolution: Double?,
     val molecularWeightKDa: Double,
     val monomerCount: Int,
+    val isFavorite: Boolean = false,
 )
 
-fun Protein.toCardUi(): ProteinCardUi = ProteinCardUi(
+fun Protein.toCardUi(favoriteIds: Set<String> = emptySet()): ProteinCardUi = ProteinCardUi(
     id = id,
     name = shortName,
     organism = organism,
@@ -25,6 +26,8 @@ fun Protein.toCardUi(): ProteinCardUi = ProteinCardUi(
     resolution = resolution,
     molecularWeightKDa = molecularWeightKDa,
     monomerCount = monomerCount,
+    isFavorite = id.uppercase() in favoriteIds,
 )
 
-fun List<Protein>.toCardsUi(): List<ProteinCardUi> = map { it.toCardUi() }
+fun List<Protein>.toCardsUi(favoriteIds: Set<String> = emptySet()): List<ProteinCardUi> =
+    map { it.toCardUi(favoriteIds) }

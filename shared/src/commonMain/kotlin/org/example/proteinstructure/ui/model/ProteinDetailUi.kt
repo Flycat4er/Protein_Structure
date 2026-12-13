@@ -20,9 +20,13 @@ data class ProteinDetailUi(
     val authors: List<String>,
     val citationTitle: String?,
     val related: List<ProteinCardUi>,
+    val isFavorite: Boolean = false,
 )
 
-fun Protein.toDetailUi(related: List<Protein>): ProteinDetailUi = ProteinDetailUi(
+fun Protein.toDetailUi(
+    related: List<Protein>,
+    favoriteIds: Set<String> = emptySet(),
+): ProteinDetailUi = ProteinDetailUi(
     id = id,
     name = shortName,
     title = title,
@@ -36,5 +40,6 @@ fun Protein.toDetailUi(related: List<Protein>): ProteinDetailUi = ProteinDetailU
     releaseDate = releaseDate,
     authors = authors,
     citationTitle = citationTitle,
-    related = related.toCardsUi(),
+    related = related.toCardsUi(favoriteIds),
+    isFavorite = id.uppercase() in favoriteIds,
 )
